@@ -16,7 +16,11 @@
  *     as userId -> Set of sockets (one user may have several tabs).
  *
  *  2. HTTP POST /publish — how the PHP API pushes events into the
- *     sockets. Localhost only (any non-127.0.0.1 request -> 403).
+ *     sockets. Loopback only (any non-127.0.0.1 request -> 403) AND
+ *     a shared secret: header X-Publish-Secret must match
+ *     REALTIME_PUBLISH_SECRET from the backend .env (else 401).
+ *     The secret matters because Tailscale Funnel forwards public
+ *     traffic so it arrives looking like loopback.
  *     Body (JSON):
  *       { "type": "notification", "userId": "<recipient>",
  *         "payload": { "notification": { ...mapped row, same shape as
@@ -59,8 +63,8 @@ const BACKEND_ENV_PATH = path.join(__dirname, "..", "bk-underflow", ".env");
 const AUTH_TIMEOUT_MS = 5000;
 const HEARTBEAT_MS = 30000;
 
-// ── JWT_SECRET: read from the backend .env at startup (never logged) ──
-function readJwtSecret() {
+// ── Secrets read from the backend .env at startup (never logged) ──
+function readBackendEnv(key) {
   let raw;
   try {
     raw = fs.readFileSync(BACKEND_ENV_PATH, "utf8");
@@ -73,7 +77,7 @@ function readJwtSecret() {
     if (!trimmed || trimmed.startsWith("#")) continue;
     const eq = trimmed.indexOf("=");
     if (eq === -1) continue;
-    if (trimmed.slice(0, eq).trim() !== "JWT_SECRET") continue;
+    if (trimmed.slice(0, eq).trim() !== key) continue;
     let value = trimmed.slice(eq + 1).trim();
     if (
       (value.startsWith('"') && value.endsWith('"')) ||
@@ -83,10 +87,11 @@ function readJwtSecret() {
     }
     if (value) return value;
   }
-  console.error("[realtime] FATAL: JWT_SECRET not found in backend .env");
+  console.error("[realtime] FATAL: " + key + " not found in backend .env");
   process.exit(1);
 }
-const JWT_SECRET = readJwtSecret();
+const JWT_SECRET = readBackendEnv("JWT_SECRET");
+const PUBLISH_SECRET = readBackendEnv("REALTIME_PUBLISH_SECRET");
 
 // ── JWT HS256 verification (mirrors bk-underflow utils/JWT.php) ──
 function base64urlDecode(str) {
@@ -182,7 +187,7 @@ function broadcast(message) {
   return n;
 }
 
-// ── HTTP server: GET /health + POST /publish (publish stays loopback only) ──
+// ── HTTP server: GET /health + POST /publish (publish: loopback + shared secret) ──
 function isLoopback(req) {
   const addr = req.socket.remoteAddress || "";
   return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
@@ -231,6 +236,20 @@ const server = http.createServer((req, res) => {
   if (!isLoopback(req)) {
     res.writeHead(403, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ ok: false, error: "forbidden" }));
+    return;
+  }
+
+  // Shared-secret gate: Funnel traffic arrives as loopback, so the IP
+  // check above cannot tell the PHP backend from a stranger. Only the
+  // backend knows this secret; it sends it as X-Publish-Secret.
+  const givenSecret = req.headers["x-publish-secret"];
+  if (
+    typeof givenSecret !== "string" ||
+    givenSecret.length !== PUBLISH_SECRET.length ||
+    !crypto.timingSafeEqual(Buffer.from(givenSecret), Buffer.from(PUBLISH_SECRET))
+  ) {
+    res.writeHead(401, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: false, error: "unauthorized" }));
     return;
   }
 
