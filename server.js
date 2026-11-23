@@ -351,6 +351,17 @@ const server = http.createServer((req, res) => {
       console.log(
         `[publish] zone-message-deleted ${payload.zoneId} -> user ${userId} (${n} socket${n === 1 ? "" : "s"})`
       );
+    } else if (type === "planner-task") {
+      const userId = event.userId || payload.userId;
+      const n = userId
+        ? sendToUser(userId, {
+            type: "planner-task",
+            payload: { collabId: payload.collabId, task: payload.task },
+          })
+        : 0;
+      console.log(
+        `[publish] planner-task ${payload.collabId} -> user ${userId} (${n} socket${n === 1 ? "" : "s"})`
+      );
     } else if (type === "comment-stats") {
       const commentId = event.commentId || payload.commentId;
       const postId = event.postId || payload.postId;
