@@ -14,7 +14,7 @@ nothing is lost (delivery just gets slower).
   { "type": "auth", "token": "<JWT from POST /api/auth/login>" }
   ```
   The JWT is verified (HS256) against `JWT_SECRET` read from
-  `../bk-underflow/.env` at startup — never hardcoded, never logged.
+  `../backend-php/.env` at startup — never hardcoded, never logged.
   Missing/invalid/expired token → connection closed (4401); no auth within
   5s → closed (4408). On success the server replies
   `{ "type": "authed", "userId": "<uuid>" }`.
@@ -83,6 +83,6 @@ taskkill /F /PID <pid>
 - The server binds `127.0.0.1` only — it is not reachable from other machines.
   The frontend connects to `ws://127.0.0.1:8080` via the
   `NEXT_PUBLIC_REALTIME_URL` env var (see the frontend `.env.local`).
-- If `JWT_SECRET` is missing from `../bk-underflow/.env`, the server refuses
+- If `JWT_SECRET` is missing from `../backend-php/.env`, the server refuses
   to start (it exits with an error — that is intentional).
 - Port can be changed with the `REALTIME_PORT` env var.

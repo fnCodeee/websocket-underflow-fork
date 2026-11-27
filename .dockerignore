@@ -1,0 +1,15 @@
+node_modules
+.git
+.gitignore
+*.log
+*.md
+!README-deploy.md
+.dockerignore
+Dockerfile
+docker-compose.yml
+backend-php
+verify_publish.mjs
+ws_test.mjs
+.env
+.env.*
+!.env.example

@@ -8,7 +8,7 @@
  *       { "type": "auth", "token": "<JWT from /api/auth/login>" }
  *     The JWT is verified (HS256, same algorithm + secret as the PHP
  *     backend utils/JWT.php) against JWT_SECRET read from
- *     ../bk-underflow/.env at startup. Missing/invalid/expired token
+ *     ../backend-php/.env at startup. Missing/invalid/expired token
  *     -> connection closed (4401); no auth within 5s -> closed (4408).
  *     After a successful auth the server replies:
  *       { "type": "authed", "userId": "<uuid>" }
@@ -55,7 +55,7 @@ const crypto = require("node:crypto");
 const WebSocket = require("ws");
 
 const PORT = Number(process.env.REALTIME_PORT || 8080);
-const BACKEND_ENV_PATH = path.join(__dirname, "..", "bk-underflow", ".env");
+const BACKEND_ENV_PATH = path.join(__dirname, "..", "backend-php", ".env");
 const AUTH_TIMEOUT_MS = 5000;
 const HEARTBEAT_MS = 30000;
 
@@ -88,7 +88,7 @@ function readJwtSecret() {
 }
 const JWT_SECRET = readJwtSecret();
 
-// ── JWT HS256 verification (mirrors bk-underflow utils/JWT.php) ──
+// ── JWT HS256 verification (mirrors backend-php utils/JWT.php) ──
 function base64urlDecode(str) {
   str = str.replace(/-/g, "+").replace(/_/g, "/");
   while (str.length % 4) str += "=";

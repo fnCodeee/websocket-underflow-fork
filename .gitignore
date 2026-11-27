@@ -1,2 +1,15 @@
 node_modules/
 realtime.log
+
+# Secrets — never commit a filled-in .env. The committed placeholder
+# backend-php/.env keeps an EMPTY JWT_SECRET= and is tracked; any
+# file that carries a real secret is ignored by the rules below.
+.env
+.env.*
+!.env.example
+
+# Host-side config that the compose mount points at (outside the repo)
+# is not here, but ignore anything under backend-php/.env that is not
+# the empty placeholder we commit.
+# (The placeholder backend-php/.env is tracked; local edits with a real
+#  secret should happen in a git-ignored location, not the tracked file.)

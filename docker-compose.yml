@@ -1,0 +1,68 @@
+# underflow-realtime — docker-compose for STB Amlogic meson64 (linux/arm64)
+#
+# One service: `realtime` (Node WebSocket server from this repo).
+#
+# Security model (do NOT weaken without the owner's approval):
+#   - JWT_SECRET is read by server.js from ../backend-php/.env relative to
+#     the folder that holds server.js. Inside the image server.js sits at
+#     /app/app/, so that path resolves to /app/backend-php/.env (Node's
+#     path.join clamps ".." at the fs root, which is why the image nests
+#     server.js one level deep — see the Dockerfile). We mount the host
+#     file ./backend-php/.env there READ-ONLY.
+#   - How to fill it: copy the single `JWT_SECRET` line out of the PHP
+#     backend's .env into ./backend-php/.env. readJwtSecret() only reads
+#     the JWT_SECRET key, so the rest of the backend .env (DB_, CLOUDINARY_)
+#     is irrelevant — you do NOT copy the whole backend .env.
+#   - The secret itself is NOT in the Dockerfile, NOT in the image, NOT in
+#     git. .gitignore + .dockerignore keep ./backend-php/.env out of both.
+#   - /publish stays loopback-only (127.0.0.1 / ::1). The PHP backend that
+#     pushes events MUST be on the same host as this container, or on a
+#     host whose traffic arrives at the container's loopback.
+#
+# Resource limits are tuned for a low-power Amlogic STB.
+# Log rotation is configured so the STB's small eMMC does not fill up.
+
+services:
+  realtime:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      platforms:
+        - linux/arm64
+    image: underflow-realtime:local
+    container_name: underflow-realtime
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"          # match the "node" user (UID 1000) in the image
+    network_mode: bridge
+    ports:
+      - "8080:8080"
+    environment:
+      - REALTIME_PORT=8080
+      # Do NOT set JWT_SECRET here. server.js reads it from the .env file.
+    volumes:
+      # Mount the in-project .env (where you dropped the copied JWT_SECRET)
+      # to the path server.js expects inside the container. The host file
+      # MUST exist before `docker compose up`, else the container exits
+      # FATAL at startup.
+      - ./backend-php/.env:/app/backend-php/.env:ro
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Low-power STB: cap memory so the container cannot OOM the box.
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.50
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    healthcheck:
+      # node -e avoids needing curl/wget in the alpine image.
+      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:'+(process.env.REALTIME_PORT||8080)+'/health', r => { process.exit(r.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
